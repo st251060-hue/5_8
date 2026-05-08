@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>森のブロックパズル - ジブリ風</title>
+    <!-- 丸みのある手書き風フォントを読み込み -->
+    <link href="https://fonts.googleapis.com/css2?family=Yomogi&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --wood-bg: #8b5a2b;
+            --wood-border: #5c3a21;
+            --text-color: #fffaf0;
+            --btn-bg: #6b8e23;
+            --btn-hover: #556b2f;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background: linear-gradient(to bottom, #87CEEB 0%, #a4e4d6 50%, #90EE90 100%);
+            font-family: 'Yomogi', cursive;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+            touch-action: none; /* スマホでのスワイプスクロール防止 */
+        }
+
+        /* 舞い散る葉っぱのアニメーション背景 */
+        .leaves {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: -1;
+        }
+        .leaf {
+            position: absolute;
+            width: 15px;
+            height: 15px;
+            background-color: rgba(107, 142, 35, 0.6);
+            border-radius: 0 15px 0 15px;
+            animation: fall linear infinite, sway ease-in-out infinite alternate;
+        }
+        @keyframes fall {
+            0% { top: -10%; }
+            100% { top: 110%; }
+        }
+        @keyframes sway {
+            0% { transform: translateX(0px) rotate(0deg); }
+            100% { transform: translateX(50px) rotate(45deg); }
+        }
+
+        #game-wrapper {
+            background-color: var(--wood-bg);
+            padding: 15px 25px;
+            border-radius: 20px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.4), inset 0 0 15px rgba(0,0,0,0.3);
+            border: 6px solid var(--wood-border);
+            text-align: center;
+            color: var(--text-color);
+            position: relative;
+        }
+
+        h1 {
+            margin: 5px 0 15px;
+            font-size: 1.8rem;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+            letter-spacing: 2px;
+        }
+
+        .info-panel {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 10px;
+            font-size: 1.2rem;
+            background-color: rgba(0,0,0,0.2);
+            padding: 5px 15px;
+            border-radius: 10px;
+            box-shadow: inset 0 2px 5px rgba(0,0,0,0.3);
+        }
+
+        #board-container {
+            position: relative;
+            background-color: rgba(20, 30, 20, 0.85); /* 盤面の背景色（深い森の夜） */
+            padding: 5px;
+            border-radius: 10px;
+            border: 3px solid #deb887;
+            box-shadow: 0 5px 10px rgba(0,0,0,0.5);
+            line-height: 0;
+        }
+
+        canvas {
+            background-color: transparent;
+            display: block;
+        }
+
+        /* ゲームオーバーなどのオーバーレイ */
+        #overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.6);
+            border-radius: 10px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        button.action-btn {
+            font-family: 'Yomogi', cursive;
+            font-size: 1.2rem;
+            background-color: var(--btn-bg);
+            border: 3px solid var(--btn-hover);
+            color: white;
+            padding: 10px 25px;
+            border-radius: 25px;
+            cursor: pointer;
+            margin-top: 15px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            transition: all 0.2s;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.4);
+        }
+
+        button.action-btn:hover, button.action-btn:active {
+            background-color: var(--btn-hover);
+            transform: translateY(2px);
+            box-shadow: 0 2px 3px rgba(0,0,0,0.3);
+        }
+
+        /* モバイル用コントロールパネル */
+        #controls {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-top: 20px;
+            width: 100%;
+            max-width: 250px;
+        }
+
+        .control-btn {
+            background-color: #deb887;
+            border: 3px solid #a0522d;
+            border-radius: 50%;
+            width: 60px;
+            height: 60px;
+            font-size: 1.5rem;
+            color: #5c3a21;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 4px 0 #a0522d, 0 5px 5px rgba(0,0,0,0.3);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        
+        .control-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 0 0 #a0522d, 0 1px 2px rgba(0,0,0,0.3);
+        }
+
+        #btn-left { grid-column: 1; grid-row: 2; }
+        #btn-right { grid-column: 3; grid-row: 2; }
+        #btn-down { grid-column: 2; grid-row: 2; }
+        #btn-rotate { grid-column: 2; grid-row: 1; background-color: #8fbc8f; border-color: #556b2f; box-shadow: 0 4px 0 #556b2f, 0 5px 5px rgba(0,0,0,0.3); color: white;}
+        #btn-rotate:active { box-shadow: 0 0 0 #556b2f, 0 1px 2px rgba(0,0,0,0.3); }
+
+        /* レスポンシブ対応 */
+        @media (max-height: 800px) {
+            #game-wrapper { padding: 10px 15px; }
+            h1 { font-size: 1.5rem; margin-bottom: 10px; }
+            .control-btn { width: 50px; height: 50px; font-size: 1.2rem; }
+            #controls { gap: 5px; margin-top: 10px; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 背景の葉っぱ生成 -->
+    <div class="leaves" id="leaves-container"></div>
+
+    <div id="game-wrapper">
+        <h1>森のブロックパズル</h1>
+        
+        <div class="info-panel">
+            <div>どんぐり: <span id="score">0</span></div>
+            <div>レベル: <span id="level">1</span></div>
+        </div>
+
+        <div id="board-container">
+            <canvas id="board"></canvas>
+            <div id="overlay">
+                <h2 id="overlay-msg" style="margin:0; font-size: 2rem; color: #ffd700; text-shadow: 2px 2px 4px #000;"></h2>
+                <button id="start-btn" class="action-btn">冒険をはじめる</button>
+            </div>
+        </div>
+
+        <!-- スマホ用コントローラー -->
+        <div id="controls">
+            <button class="control-btn" id="btn-rotate">↻</button>
+            <button class="control-btn" id="btn-left">◁</button>
+            <button class="control-btn" id="btn-down">▽</button>
+            <button class="control-btn" id="btn-right">▷</button>
+        </div>
+    </div>
+
+    <script>
+        // --- 葉っぱの背景エフェクト生成 ---
+        const leavesContainer = document.getElementById('leaves-container');
+        for (let i = 0; i < 20; i++) {
+            const leaf = document.createElement('div');
+            leaf.classList.add('leaf');
+            leaf.style.left = Math.random() * 100 + 'vw';
+            leaf.style.animationDuration = (Math.random() * 5 + 5) + 's, ' + (Math.random() * 3 + 2) + 's';
+            leaf.style.animationDelay = (Math.random() * 5) + 's, 0s';
+            leavesContainer.appendChild(leaf);
+        }
+
+        // --- ゲーム定数・変数設定 ---
+        const canvas = document.getElementById('board');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score');
+        const levelElement = document.getElementById('level');
+        const overlay = document.getElementById('overlay');
+        const overlayMsg = document.getElementById('overlay-msg');
+        const startBtn = document.getElementById('start-btn');
+
+        const COLS = 10;
+        const ROWS = 20;
+        // 画面サイズに合わせてブロックサイズを調整
+        const BLOCK_SIZE = window.innerHeight < 700 ? 20 : 25; 
+        
+        canvas.width = COLS * BLOCK_SIZE;
+        canvas.height = ROWS * BLOCK_SIZE;
+
+        let board = [];
+        let score = 0;
+        let level = 1;
+        let linesCleared = 0;
+        let gameOver = false;
+        let isPlaying = false;
+        let dropCounter = 0;
+        let dropInterval = 1000; // 初期落下速度 (1秒)
+        let lastTime = 0;
+        let animationId;
+
+        // --- テトリミノの定義 (形と森の色) ---
+        // I: 水, J: 夜空, L: レンガ, O: 太陽/星, S: 葉っぱ, T: 魔法, Z: 火
+        const COLORS = [
+            null,
+            '#00ced1', // 1: I (シアン)
+            '#4169e1', // 2: J (ロイヤルブルー)
+            '#ff8c00', // 3: L (ダークオレンジ)
+            '#ffd700', // 4: O (ゴールド)
+            '#32cd32', // 5: S (ライムグリーン)
+            '#9370db', // 6: T (ミディアムパープル)
+            '#ff4500'  // 7: Z (オレンジレッド)
+        ];
+
+        const SHAPES = [
+            [],
+            [[0, 0, 0, 0], [1, 1, 1, 1], [0, 0, 0, 0], [0, 0, 0, 0]], // I
+            [[2, 0, 0], [2, 2, 2], [0, 0, 0]], // J
+            [[0, 0, 3], [3, 3, 3], [0, 0, 0]], // L
+            [[4, 4], [4, 4]], // O
+            [[0, 5, 5], [5, 5, 0], [0, 0, 0]], // S
+            [[0, 6, 0], [6, 6, 6], [0, 0, 0]], // T
+            [[7, 7, 0], [0, 7, 7], [0, 0, 0]]  // Z
+        ];
+
+        let piece = {
+            matrix: [],
+            pos: { x: 0, y: 0 }
+        };
+
+        // --- 描画ユーティリティ ---
+
+        // ブロックを立体的な「森の宝石/レンガ」風に描画する
+        function drawBlock(x, y, colorIndex) {
+            if (colorIndex === 0) return;
+            
+            const color = COLORS[colorIndex];
+            const px = x * BLOCK_SIZE;
+            const py = y * BLOCK_SIZE;
+
+            // ベースの色
+            ctx.fillStyle = color;
+            ctx.fillRect(px, py, BLOCK_SIZE, BLOCK_SIZE);
+
+            // 上と左のハイライト（光の反射）
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+            ctx.beginPath();
+            ctx.moveTo(px, py);
+            ctx.lineTo(px + BLOCK_SIZE, py);
+            ctx.lineTo(px + BLOCK_SIZE - 4, py + 4);
+            ctx.lineTo(px + 4, py + 4);
+            ctx.lineTo(px + 4, py + BLOCK_SIZE - 4);
+            ctx.lineTo(px, py + BLOCK_SIZE);
+            ctx.fill();
+
+            // 下と右のシャドウ（影）
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+            ctx.beginPath();
+            ctx.moveTo(px + BLOCK_SIZE, py);
+            ctx.lineTo(px + BLOCK_SIZE, py + BLOCK_SIZE);
+            ctx.lineTo(px, py + BLOCK_SIZE);
+            ctx.lineTo(px + 4, py + BLOCK_SIZE - 4);
+            ctx.lineTo(px + BLOCK_SIZE - 4, py + BLOCK_SIZE - 4);
+            ctx.lineTo(px + BLOCK_SIZE - 4, py + 4);
+            ctx.fill();
+
+            // 内側の少し暗い枠線
+            ctx.strokeStyle = 'rgba(0, 0, 0, 0.2)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(px + 2, py + 2, BLOCK_SIZE - 4, BLOCK_SIZE - 4);
+        }
+
+        function drawBoard() {
+            // 背景クリア
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // グリッド線（薄い木目調）を描画
+            ctx.strokeStyle = 'rgba(139, 69, 19, 0.15)';
+            ctx.lineWidth = 1;
+            for(let c = 0; c < COLS; c++) {
+                ctx.beginPath();
+                ctx.moveTo(c * BLOCK_SIZE, 0);
+                ctx.lineTo(c * BLOCK_SIZE, canvas.height);
+                ctx.stroke();
+            }
+            for(let r = 0; r < ROWS; r++) {
+                ctx.beginPath();
+                ctx.moveTo(0, r * BLOCK_SIZE);
+                ctx.lineTo(canvas.width, r * BLOCK_SIZE);
+                ctx.stroke();
+            }
+
+            // 固定されたブロックの描画
+            board.forEach((row, y) => {
+                row.forEach((value, x) => {
+                    if (value > 0) {
+                        drawBlock(x, y, value);
+                    }
+                });
+            });
+
+            // 落下中のブロックの描画
+            if (piece.matrix) {
+                piece.matrix.forEach((row, y) => {
+                    row.forEach((value, x) => {
+                        if (value > 0) {
+                            drawBlock(piece.pos.x + x, piece.pos.y + y, value);
+                        }
+                    });
+                });
+            }
+        }
+
+        // --- ゲームロジック ---
+
+        function createMatrix(w, h) {
+            const matrix = [];
+            while (h--) {
+                matrix.push(new Array(w).fill(0));
+            }
+            return matrix;
+        }
+
+        function createPiece() {
+            const typeId = Math.floor(Math.random() * 7) + 1; // 1~7
+            // 配列のディープコピーを作成して回転に備える
+            const matrix = SHAPES[typeId].map(row => [...row]); 
+            return {
+                matrix: matrix,
+                pos: { x: Math.floor(COLS / 2) - Math.floor(matrix[0].length / 2), y: 0 }
+            };
+        }
+
+        // 衝突判定
+        function collide(board, piece) {
+            const [m, o] = [piece.matrix, piece.pos];
+            for (let y = 0; y < m.length; ++y) {
+                for (let x = 0; x < m[y].length; ++x) {
+                    if (m[y][x] !== 0 &&
+                        (board[y + o.y] && board[y + o.y][x + o.x]) !== 0) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        // ブロックを盤面に固定
+        function merge(board, piece) {
+            piece.matrix.forEach((row, y) => {
+                row.forEach((value, x) => {
+                    if (value !== 0) {
+                        board[y + piece.pos.y][x + piece.pos.x] = value;
+                    }
+                });
+            });
+        }
+
+        // 行が揃っているか確認して消去
+        function sweep() {
+            let rowCount = 0;
+            outer: for (let y = board.length - 1; y >= 0; --y) {
+                for (let x = 0; x < board[y].length; ++x) {
+                    if (board[y][x] === 0) {
+                        continue outer;
+                    }
+                }
+
+                // 行が埋まっているので削除し、一番上に空の行を追加
+                const row = board.splice(y, 1)[0].fill(0);
+                board.unshift(row);
+                ++y; // 同じyインデックスをもう一度チェックするため
+                rowCount++;
+            }
+
+            if (rowCount > 0) {
+                linesCleared += rowCount;
+                // スコア計算 (1行: 10, 2行: 30, 3行: 50, 4行: 80 どんぐり)
+                const points = [0, 10, 30, 50, 80];
+                score += points[rowCount] * level;
+                scoreElement.innerText = score;
+
+                // レベルアップ (10ライン消すごとに)
+                const newLevel = Math.floor(linesCleared / 10) + 1;
+                if (newLevel > level) {
+                    level = newLevel;
+                    levelElement.innerText = level;
+                    // 落下速度を上げる (最小100ms)
+                    dropInterval = Math.max(100, 1000 - (level - 1) * 100);
+                }
+            }
+        }
+
+        function dropPiece() {
+            piece.pos.y++;
+            if (collide(board, piece)) {
+                piece.pos.y--;
+                merge(board, piece);
+                sweep();
+                piece = createPiece();
+                // 新しいピースがすぐ衝突したらゲームオーバー
+                if (collide(board, piece)) {
+                    gameOver = true;
+                    showGameOver();
+                }
+            }
+            dropCounter = 0;
+        }
+
+        function movePiece(dir) {
+            piece.pos.x += dir;
+            if (collide(board, piece)) {
+                piece.pos.x -= dir;
+            }
+        }
+
+        function rotatePiece() {
+            const pos = piece.pos.x;
+            let offset = 1;
+            rotate(piece.matrix);
+            // 壁蹴り (Wall kick) の簡易実装
+            while (collide(board, piece)) {
+                piece.pos.x += offset;
+                offset = -(offset + (offset > 0 ? 1 : -1));
+                if (offset > piece.matrix[0].length) {
+                    // 回転失敗時は元に戻す
+                    rotate(piece.matrix, -1);
+                    piece.pos.x = pos;
+                    return;
+                }
+            }
+        }
+
+        // 行列の回転 (dir=1で右回転)
+        function rotate(matrix, dir = 1) {
+            for (let y = 0; y < matrix.length; ++y) {
+                for (let x = 0; x < y; ++x) {
+                    [
+                        matrix[x][y],
+                        matrix[y][x],
+                    ] = [
+                        matrix[y][x],
+                        matrix[x][y],
+                    ];
+                }
+            }
+            if (dir > 0) {
+                matrix.forEach(row => row.reverse());
+            } else {
+                matrix.reverse();
+            }
+        }
+
+        function update(time = 0) {
+            if (gameOver || !isPlaying) return;
+
+            const deltaTime = time - lastTime;
+            lastTime = time;
+
+            dropCounter += deltaTime;
+            if (dropCounter > dropInterval) {
+                dropPiece();
+            }
+
+            drawBoard();
+            animationId = requestAnimationFrame(update);
+        }
+
+        // --- ゲーム状態管理 ---
+
+        function startGame() {
+            board = createMatrix(COLS, ROWS);
+            score = 0;
+            level = 1;
+            linesCleared = 0;
+            dropInterval = 1000;
+            scoreElement.innerText = score;
+            levelElement.innerText = level;
+            piece = createPiece();
+            gameOver = false;
+            isPlaying = true;
+            overlay.classList.add('hidden');
+            lastTime = performance.now();
+            if(animationId) cancelAnimationFrame(animationId);
+            update();
+        }
+
+        function showGameOver() {
+            isPlaying = false;
+            overlay.classList.remove('hidden');
+            overlayMsg.innerText = "おしまい";
+            startBtn.innerText = "もういちど遊ぶ";
+        }
+
+        // --- コントロール ---
+
+        function handleInput(type) {
+            if(!isPlaying || gameOver) return;
+            switch(type) {
+                case 'LEFT': movePiece(-1); break;
+                case 'RIGHT': movePiece(1); break;
+                case 'DOWN': dropPiece(); break;
+                case 'ROTATE': rotatePiece(); break;
+            }
+            drawBoard();
+        }
+
+        // キーボード操作
+        document.addEventListener('keydown', event => {
+            switch(event.key) {
+                case 'ArrowLeft': handleInput('LEFT'); break;
+                case 'ArrowRight': handleInput('RIGHT'); break;
+                case 'ArrowDown': handleInput('DOWN'); break;
+                case 'ArrowUp': handleInput('ROTATE'); break;
+            }
+        });
+
+        // スマホ用ボタン操作
+        document.getElementById('btn-left').addEventListener('mousedown', () => handleInput('LEFT'));
+        document.getElementById('btn-right').addEventListener('mousedown', () => handleInput('RIGHT'));
+        document.getElementById('btn-down').addEventListener('mousedown', () => handleInput('DOWN'));
+        document.getElementById('btn-rotate').addEventListener('mousedown', () => handleInput('ROTATE'));
+        
+        // スマホでのタッチイベント対応（長押し等のデフォルト挙動を防ぐため）
+        ['btn-left', 'btn-right', 'btn-down', 'btn-rotate'].forEach(id => {
+            const btn = document.getElementById(id);
+            btn.addEventListener('touchstart', (e) => {
+                e.preventDefault(); // スクロールやズームを防ぐ
+                const type = id.replace('btn-', '').toUpperCase();
+                handleInput(type);
+            }, {passive: false});
+        });
+
+        startBtn.addEventListener('click', startGame);
+
+        // 初期描画
+        board = createMatrix(COLS, ROWS);
+        drawBoard();
+
+    </script>
+</body>
+</html>
